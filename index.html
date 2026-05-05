@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>GHS Smart Teaching Mode</title>
+
+<style>
+body {
+  background:#0f172a;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+}
+
+.container {
+  display:flex;
+  gap:20px;
+  justify-content:center;
+}
+
+canvas {
+  background:#111827;
+  border-radius:10px;
+}
+
+.controls {
+  margin-top:10px;
+}
+
+.control-box {
+  display:inline-block;
+  margin:5px;
+  padding:10px;
+  background:#1f2937;
+  border-radius:10px;
+}
+
+.explain {
+  margin-top:10px;
+  padding:10px;
+  background:#1e293b;
+  border-radius:10px;
+  width:600px;
+  margin-left:auto;
+  margin-right:auto;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Simulasi GHS – Mode Pembelajaran Cerdas</h2>
+
+<div class="container">
+  <canvas id="sim" width="300" height="400"></canvas>
+  <canvas id="graph" width="500" height="400"></canvas>
+</div>
+
+<div class="controls">
+  <div class="control-box">
+    A: <span id="A_val">100</span><br>
+    <input type="range" id="A_slider" min="20" max="150" value="100">
+  </div>
+
+  <div class="control-box">
+    ω: <span id="w_val">3.14</span><br>
+    <input type="range" id="w_slider" min="1" max="10" step="0.1" value="3.14">
+  </div>
+
+  <div class="control-box">
+    φ: <span id="p_val">0</span><br>
+    <input type="range" id="p_slider" min="-3.14" max="3.14" step="0.1" value="0">
+  </div>
+
+  <div class="control-box">
+    <button onclick="toggle()">Play / Pause</button>
+    <button onclick="resetSim()">Reset</button>
+  </div>
+</div>
+
+<div class="explain" id="explainBox">
+Menunggu simulasi...
+</div>
+
+<script>
+// ======================
+const sim = document.getElementById("sim").getContext("2d");
+const graph = document.getElementById("graph").getContext("2d");
+
+const A_slider = document.getElementById("A_slider");
+const w_slider = document.getElementById("w_slider");
+const p_slider = document.getElementById("p_slider");
+
+const A_val = document.getElementById("A_val");
+const w_val = document.getElementById("w_val");
+const p_val = document.getElementById("p_val");
+
+const explainBox = document.getElementById("explainBox");
+
+// ======================
+let t = 0;
+let running = false;
+let data = [];
+
+// ======================
+A_slider.oninput = () => A_val.innerText = A_slider.value;
+w_slider.oninput = () => w_val.innerText = parseFloat(w_slider.value).toFixed(2);
+p_slider.oninput = () => p_val.innerText = parseFloat(p_slider.value).toFixed(2);
+
+// ======================
+function y(t){
+  return A_slider.value * Math.cos(w_slider.value * t + parseFloat(p_slider.value));
+}
+
+function v(t){
+  return -A_slider.value * w_slider.value * Math.sin(w_slider.value * t + parseFloat(p_slider.value));
+}
+
+// ======================
+// TITIK REFERENSI
+// ======================
+function drawReference(){
+  let A = A_slider.value;
+
+  sim.setLineDash([5,5]);
+  sim.strokeStyle="white";
+
+  // setimbang
+  sim.beginPath();
+  sim.moveTo(20,200);
+  sim.lineTo(280,200);
+  sim.stroke();
+  sim.fillText("Setimbang",10,200);
+
+  // atas
+  sim.beginPath();
+  sim.moveTo(20,200-A);
+  sim.lineTo(280,200-A);
+  sim.stroke();
+  sim.fillText("Atas (+A)",10,200-A);
+
+  // bawah
+  sim.beginPath();
+  sim.moveTo(20,200+A);
+  sim.lineTo(280,200+A);
+  sim.stroke();
+  sim.fillText("Bawah (-A)",10,200+A);
+
+  sim.setLineDash([]);
+}
+
+// ======================
+// GAMBAR SISTEM
+// ======================
+function drawSystem(pos, vel){
+
+  // pegas
+  sim.beginPath();
+  for(let i=0;i<=10;i++){
+    let x = 150 + (i%2===0 ? -20 : 20);
+    let y1 = 50 + i*(pos+150)/10;
+    sim.lineTo(x,y1);
+  }
+  sim.strokeStyle="cyan";
+  sim.stroke();
+
+  // massa
+  sim.beginPath();
+  sim.arc(150,200+pos,20,0,Math.PI*2);
+  sim.fillStyle="red";
+  sim.fill();
+
+  // panah arah gerak
+  sim.beginPath();
+  sim.moveTo(150,200+pos);
+  sim.lineTo(150,200+pos + (vel>0 ? 40 : -40));
+  sim.strokeStyle="yellow";
+  sim.lineWidth=3;
+  sim.stroke();
+}
+
+// ======================
+// PENJELASAN OTOMATIS
+// ======================
+function explain(pos, vel){
+  let A = A_slider.value;
+  let teks = "";
+
+  if(Math.abs(pos) < 5){
+    teks = "Melewati titik setimbang → kecepatan maksimum, percepatan nol";
+  }
+  else if(Math.abs(pos - A) < 5){
+    teks = "Titik balik atas → kecepatan nol, energi potensial maksimum";
+  }
+  else if(Math.abs(pos + A) < 5){
+    teks = "Titik balik bawah → kecepatan nol, energi potensial maksimum";
+  }
+  else{
+    teks = vel > 0 ? "Benda bergerak ke bawah" : "Benda bergerak ke atas";
+  }
+
+  explainBox.innerText = teks;
+}
+
+// ======================
+// LOOP
+// ======================
+function loop(){
+  sim.clearRect(0,0,300,400);
+
+  let pos = running ? y(t) : 0;
+  let vel = running ? v(t) : 0;
+
+  drawReference();
+  drawSystem(pos, vel);
+
+  if(running){
+    data.push(pos);
+    if(data.length>500) data.shift();
+
+    graph.clearRect(0,0,500,400);
+    graph.beginPath();
+    graph.moveTo(0,200);
+    data.forEach((d,i)=>graph.lineTo(i,200+d));
+    graph.strokeStyle="lime";
+    graph.stroke();
+
+    explain(pos, vel);
+
+    t += 0.03;
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// ======================
+function toggle(){
+  running = !running;
+}
+
+function resetSim(){
+  t = 0;
+  data = [];
+  running = false;
+  explainBox.innerText = "Kembali ke titik setimbang";
+}
+
+loop();
+</script>
+
+</body>
+</html>
